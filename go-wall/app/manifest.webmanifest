@@ -1,7 +1,7 @@
 {
   "name": "جووول — Goaaal",
   "short_name": "Goaaal",
-  "description": "Goaaal — لوحة نتائج لكرة القدم وكرة اليد والتنس · Scoreboard for football, handball and tennis",
+  "description": "Goaaal — لوحة نتائج لكرة القدم وكرة اليد والتنس والكرة الطائرة · Scoreboard for football, handball, tennis and volleyball",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",

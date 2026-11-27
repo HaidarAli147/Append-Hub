@@ -52,6 +52,10 @@ const EN = {
   'وضع العرض — اضغط T أو ✕ للخروج (الاختصارات تعمل)': 'Display mode — press T or ✕ to exit (shortcuts still work)',
   'المعلق يعمل': 'Commentator on', 'المعلق متوقف': 'Commentator off',
   'سيتم مسح نتيجة المباراة الحالية.': 'The current match score will be cleared.', 'ابدأ': 'Start',
+  'الكرة الطائرة': 'Volleyball', 'يفوز بالمجموعة': 'wins the set', 'إلى': 'to', 'المجموعة الحاسمة': 'Deciding set',
+  'تبديل الجهات!': 'Switch sides!', 'نقطة': 'Point', 'نقطة للفريق': 'Point for',
+  'اضغط «إرسال» لتغيير المُرسِل · المُرسِل هو من يفوز بالنقطة · المجموعة إلى 25 والحاسمة إلى 15 بفارق نقطتين · تبديل الجهات بعد كل مجموعة':
+    'Tap “Serve” to change the server · the team that wins a rally serves next · sets go to 25, the deciding set to 15, win by two · switch sides after every set',
 };
 const setLangAttrs = () => { document.documentElement.lang = state.lang; document.documentElement.dir = state.lang === 'en' ? 'ltr' : 'rtl'; };
 const L = k => (state.lang === 'en' && k in EN) ? EN[k] : k;
@@ -86,6 +90,9 @@ function fbPeriods(f) {
 const HB_HALF = 30 * 60000;
 const HB_PENALTY = 2 * 60000;
 const HB_TIMEOUTS = 3;
+const VB_SET_POINTS = 25;
+const VB_DECIDER_POINTS = 15;
+const VB_TIMEOUTS = 2;
 const UNDO_LIMIT = 80;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -112,6 +119,19 @@ function defaults() {
     fb: { teams: [newTeam('الفريق الأول', '#00f0ff'), newTeam('الفريق الثاني', '#ff2d6f')], period: 0, elapsed: 0, halfMinutes: FB_DEFAULT_HALF, log: [] },
     hb: { teams: [newTeam('فريق اليد أ', '#ff6a00'), newTeam('فريق اليد ب', '#00c2ff')], half: 1, remaining: HB_HALF, pens: [[], []] },
     tn: newTennis(),
+    vb: newVolley(),
+  };
+}
+
+function newVolley(prev) {
+  return {
+    names: prev ? prev.names : ['الفريق الأول', 'الفريق الثاني'],
+    colors: prev ? prev.colors : ['#ffd600', '#00c2ff'],
+    bestOf: prev ? prev.bestOf : 3,
+    pts: [0, 0], sets: [0, 0],
+    history: [],            // [{p:[a,b]}] finished sets
+    server: 0, firstServer: 0, timeouts: [VB_TIMEOUTS, VB_TIMEOUTS],
+    winner: null,
   };
 }
 
@@ -138,7 +158,7 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY));
     if (!saved || typeof saved !== 'object') return base;
     for (const k of ['sport', 'sound', 'voice', 'lang']) if (k in saved) base[k] = saved[k];
-    for (const k of ['fb', 'hb', 'tn']) if (saved[k]) base[k] = { ...base[k], ...saved[k] };
+    for (const k of ['fb', 'hb', 'tn', 'vb']) if (saved[k]) base[k] = { ...base[k], ...saved[k] };
     if (!Number.isInteger(base.fb.halfMinutes) || base.fb.halfMinutes < 1 || base.fb.halfMinutes > 180) base.fb.halfMinutes = FB_DEFAULT_HALF;
   } catch { /* corrupted or unavailable storage: start fresh */ }
   return base;
@@ -155,7 +175,7 @@ function saveNow() {
 
 /* Undo covers scoring/stat changes, never the clocks. */
 function pushUndo() {
-  undoStack.push(JSON.stringify({ fb: state.fb, hb: state.hb, tn: state.tn }));
+  undoStack.push(JSON.stringify({ fb: state.fb, hb: state.hb, tn: state.tn, vb: state.vb }));
   if (undoStack.length > UNDO_LIMIT) undoStack.shift();
 }
 function undo() {
@@ -167,6 +187,7 @@ function undo() {
   state.fb = { ...s.fb, elapsed, period, halfMinutes };
   state.hb = { ...s.hb, remaining, half };
   state.tn = s.tn;
+  state.vb = s.vb || state.vb;
   sound('beep');
   toast(L('تم التراجع'));
   commit();
@@ -672,10 +693,61 @@ function tnFinishSet(p, viaTiebreak) {
 }
 
 /* ================================================================
+   Volleyball — rally scoring: sets to 25 (decider to 15), win by two
+   ================================================================ */
+const vbIsDecider = v => v.bestOf > 1 && v.history.length + 1 === v.bestOf;
+const vbTarget = v => vbIsDecider(v) ? VB_DECIDER_POINTS : VB_SET_POINTS;
+
+function vbPoint(p, delta = 1) {
+  const v = state.vb, o = 1 - p;
+  if (v.winner !== null) return toast(L('انتهت المباراة — ابدأ مباراة جديدة'));
+  if (delta < 0) {
+    if (v.pts[p] <= 0) return;
+    pushUndo(); v.pts[p]--; sound('beep'); commit();
+    return;
+  }
+  pushUndo();
+  v.pts[p]++;
+  v.server = p;                                   // the team that wins the rally serves
+  if (v.pts[p] >= vbTarget(v) && v.pts[p] - v.pts[o] >= 2) vbFinishSet(p);
+  else {
+    sound('beep');
+    if (vbIsDecider(v) && v.pts[p] === 8 && v.pts[o] < 8) toast(L('تبديل الجهات!'));
+  }
+  commit();
+}
+
+function vbFinishSet(p) {
+  const v = state.vb;
+  v.history.push({ p: [...v.pts] });
+  v.sets[p]++;
+  v.pts = [0, 0];
+  v.timeouts = [VB_TIMEOUTS, VB_TIMEOUTS];
+  v.firstServer = 1 - v.firstServer;              // first serve alternates each set
+  v.server = v.firstServer;
+  sound('whistle');
+  if (v.sets[p] >= Math.ceil(v.bestOf / 2)) {
+    v.winner = p;
+    sound('goal');
+    toast(`${v.names[p]} ${L('يفوز بالمباراة')}`);
+  } else {
+    toast(`${v.names[p]} ${L('يفوز بالمجموعة')} · ${L('تبديل الجهات!')}`);
+  }
+}
+
+function vbTimeout(i) {
+  const v = state.vb;
+  if (v.winner !== null) return;
+  if (v.timeouts[i] <= 0) return toast(L('استُنفدت الأوقات المستقطعة'));
+  mutate(() => { v.timeouts[i]--; });
+  sound('whistle');
+}
+
+/* ================================================================
    Reset
    ================================================================ */
 async function resetCurrent() {
-  const names = { football: 'كرة القدم', handball: 'كرة اليد', tennis: 'التنس' };
+  const names = { football: 'كرة القدم', handball: 'كرة اليد', tennis: 'التنس', volleyball: 'الكرة الطائرة' };
   const ok = await confirmBox(L('تصفير المباراة؟'), `${L('سيتم تصفير نتيجة وساعة')} ${L(names[state.sport])} ${L('(تبقى أسماء الفرق وألوانها).')}`, L('نعم، صفّر'));
   if (!ok) return;
   pauseAll();
@@ -683,6 +755,7 @@ async function resetCurrent() {
   if (state.sport === 'football') { d.fb.teams.forEach((t, i) => { t.name = state.fb.teams[i].name; t.color = state.fb.teams[i].color; }); d.fb.halfMinutes = state.fb.halfMinutes; state.fb = d.fb; fbNotified.period = -1; }
   else if (state.sport === 'handball') { d.hb.teams.forEach((t, i) => { t.name = state.hb.teams[i].name; t.color = state.hb.teams[i].color; }); state.hb = d.hb; }
   else if(state.sport==='thirty'){Thirty.perform('reset');}
+  else if (state.sport === 'volleyball') state.vb = newVolley(state.vb);
   else state.tn = newTennis(state.tn);
   undoStack = [];
   sound('beep');
@@ -696,18 +769,19 @@ const prevBump = {};
 
 function render() {
   const sp = state.sport;
-  for (const s of ['football', 'handball', 'tennis', 'thirty']) {
+  for (const s of ['football', 'handball', 'tennis', 'volleyball', 'thirty']) {
     const tab = $(`#tab-${s}`);
     tab.setAttribute('aria-selected', String(s === sp));
     $(`#panel-${s}`).hidden = s !== sp;
   }
   $('#voice-btn').classList.toggle('off', !state.voice);
   $('#sound-btn').classList.toggle('off', !state.sound);
-  document.title = `${L('جو وول')} | ${L(state.sport === 'tennis' ? 'التنس' : state.sport === 'football' ? 'كرة القدم' : state.sport === 'thirty' ? 'ثلاثين' : 'كرة اليد')}`;
+  document.title = `${L('جو وول')} | ${L(state.sport === 'tennis' ? 'التنس' : state.sport === 'football' ? 'كرة القدم' : state.sport === 'thirty' ? 'ثلاثين' : state.sport === 'volleyball' ? 'الكرة الطائرة' : 'كرة اليد')}`;
 
   if (sp === 'football') $('#panel-football').innerHTML = footballHTML();
   else if (sp === 'handball') $('#panel-handball').innerHTML = handballHTML();
   else if(sp==='tennis') $('#panel-tennis').innerHTML = tennisHTML();
+  else if (sp === 'volleyball') $('#panel-volleyball').innerHTML = volleyballHTML();
   else Thirty.render();
 
   $$('[data-bump]').forEach(el => {
@@ -846,6 +920,45 @@ function tennisHTML() {
     <p class="tn-caption">${L('اضغط «إرسال» لتغيير المُرسِل · التبديل يتم تلقائيًا بعد كل شوط · الشوط الفاصل عند 6-6 حتى 7 بفارق نقطتين')}</p>`;
 }
 
+function volleyballHTML() {
+  const v = state.vb, need = Math.ceil(v.bestOf / 2), decider = vbIsDecider(v);
+  const card = i => {
+    const serving = v.server === i;
+    const pips = `<div class="pips" title="${L('المجموعات')}">${Array.from({ length: need }, (_, k) => `<span class="pip ${k < v.sets[i] ? 'on' : ''}"></span>`).join('')}</div>`;
+    const past = v.history.map(s => `<span class="tn-set ${s.p[i] > s.p[1 - i] ? 'won' : ''}">${s.p[i]}</span>`).join('');
+    return `<article class="box team" data-side="${i}">
+      <div class="team-head"><input class="name-input" data-vname="${i}" value="${esc(v.names[i])}" maxlength="24" aria-label="${L('اسم الفريق')} ${i + 1}">
+        <span class="pill">${L('وقت مستقطع:')} <b>${v.timeouts[i]}</b>/${VB_TIMEOUTS}</span></div>
+      <div class="tn-sets" style="justify-content:space-between;align-items:center">${pips}<div class="tn-sets">${past}</div></div>
+      <div class="score" data-bump="vb-${i}">${v.pts[i]}</div>
+      <div class="btn-row">
+        <button class="btn primary big" data-action="vb-point" data-p="${i}" data-delta="1" ${v.winner !== null ? 'disabled' : ''}>+1 ${L('نقطة')}</button>
+        <button class="btn big" data-action="vb-point" data-p="${i}" data-delta="-1">&lrm;−1</button>
+      </div>
+      <div class="row-2">
+        <button class="btn ${serving ? 'primary' : ''}" data-action="vb-server" data-p="${i}">${L('إرسال')}${serving ? ' ●' : ''}</button>
+        <button class="btn" data-action="vb-timeout" data-p="${i}" ${v.timeouts[i] && v.winner === null ? '' : 'disabled'}>${L('وقت مستقطع')}</button>
+      </div>
+    </article>`;
+  };
+  const banner = v.winner !== null ? `<div class="winner">${esc(v.names[v.winner])} ${L('يفوز بالمباراة')}.</div>` : '';
+  return `
+    <div class="box statusbar" style="--sc:var(--accent)">
+      <div class="period"><span class="dot live"></span>${L('الكرة الطائرة')} · ${L('المجموعة')} ${Math.min(v.history.length + 1, 9)} · ${L('إلى')} ${vbTarget(v)}${decider ? ` · ${L('المجموعة الحاسمة')}` : ''}</div>
+      <div class="clock-wrap"><span class="clock" style="direction:ltr">${v.sets[0]} - ${v.sets[1]}</span><div class="clock-sub"><span>${L('المجموعات')}</span></div></div>
+      <div class="clock-ctl">
+        <label>${L('أفضل من')}
+          <select class="sel" data-vbestof aria-label="${L('عدد المجموعات')}">
+            ${[1, 3, 5].map(n => `<option value="${n}" ${n === v.bestOf ? 'selected' : ''}>${n}</option>`).join('')}
+          </select></label>
+        <button class="btn sm" data-action="vb-new">${L('مباراة جديدة')}</button>
+      </div>
+    </div>
+    <div class="grid2">${card(0)}${card(1)}</div>
+    ${banner}
+    <p class="tn-caption">${L('اضغط «إرسال» لتغيير المُرسِل · المُرسِل هو من يفوز بالنقطة · المجموعة إلى 25 والحاسمة إلى 15 بفارق نقطتين · تبديل الجهات بعد كل مجموعة')}</p>`;
+}
+
 /* Cheap, targeted updates called every tick (no full re-render). */
 function updateFbClock() {
   const el = $('#fb-clock');
@@ -911,6 +1024,7 @@ const actions = {
     state.lang = state.lang === 'en' ? 'ar' : 'en';
     ['fb', 'hb'].forEach(k => state[k].teams.forEach(tm => { tm.name = swapName(tm.name); }));
     state.tn.names = state.tn.names.map(swapName);
+    state.vb.names = state.vb.names.map(swapName);
     applyStaticLang(); stopSpeech(); commit();
   },
   voice: () => { state.voice = !state.voice; if (!state.voice) stopSpeech(); commit(); toast(state.voice ? L('المعلق يعمل') : L('المعلق متوقف')); speak(['voice_on'], true); },
@@ -931,6 +1045,10 @@ const actions = {
   'hb-reset-half': hbResetHalf,
   'tn-point': d => tnPoint(+d.p),
   'tn-server': d => mutate(() => { state.tn.server = +d.p; if (state.tn.tiebreak && state.tn.tbCount === 0) state.tn.tbStart = +d.p; }),
+  'vb-point': d => vbPoint(+d.p, +d.delta || 1),
+  'vb-server': d => mutate(() => { state.vb.server = +d.p; }),
+  'vb-timeout': d => vbTimeout(+d.p),
+  'vb-new': async () => { if (await confirmBox(L('مباراة جديدة'), L('سيتم مسح نتيجة المباراة الحالية.'), L('ابدأ'))) { state.vb = newVolley(state.vb); undoStack = []; commit(); } },
   'tn-new': async () => { if (await confirmBox(L('مباراة جديدة'), L('سيتم مسح نتيجة المباراة الحالية.'), L('ابدأ'))) { state.tn = newTennis(state.tn); undoStack = []; commit(); } },
 };
 
@@ -947,11 +1065,15 @@ document.addEventListener('input', e => {
   if (t.dataset.name) {                 // team name (no re-render: keep caret)
     state[t.dataset.name].teams[+t.dataset.team].name = t.value;
     save();
+  } else if (t.dataset.vname !== undefined) {
+    state.vb.names[+t.dataset.vname] = t.value;
+    save();
   } else if (t.dataset.tname !== undefined) {
     state.tn.names[+t.dataset.tname] = t.value;
     save();
   } else if (t.dataset.color) {
     if (t.dataset.color === 'tn') state.tn.colors[+t.dataset.team] = t.value;
+    else if (t.dataset.color === 'vb') state.vb.colors[+t.dataset.team] = t.value;
     else state[t.dataset.color].teams[+t.dataset.team].color = t.value;
     t.closest('.team')?.style.setProperty('--tc', t.value);
     save();
@@ -962,6 +1084,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if ('period' in t.dataset) setPeriod(+t.value);
   else if ('bestof' in t.dataset) { state.tn.bestOf = +t.value; commit(); }
+  else if ('vbestof' in t.dataset) { state.vb.bestOf = +t.value; commit(); }
   else if ('noad' in t.dataset) { state.tn.noAd = t.checked; commit(); }
 });
 
@@ -979,6 +1102,7 @@ document.addEventListener('keydown', e => {
     const i = code === 'Digit1' ? 0 : 1;
     if (sp === 'thirty') return;
     if (sp === 'tennis') tnPoint(i);
+    else if (sp === 'volleyball') vbPoint(i, e.shiftKey ? -1 : 1);
     else setScore(sp === 'football' ? 'fb' : 'hb', i, e.shiftKey ? -1 : 1);
   }
 });

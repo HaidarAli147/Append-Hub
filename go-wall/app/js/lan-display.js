@@ -10,12 +10,13 @@
  if(m.type==='paired'){status.textContent='Goaaal pairing code: '+m.code+' · Open /go-wall/lan/ on your controller';if(!document.body.classList.contains('tv'))toggleTv();send()}
  if(m.type==='sync-request'){send()}
  if(m.type==='command'){
-  const allowed=['sport','undo','sound','voice','toggle','score','nudge','hb-timeout','hb-next-half','hb-reset-half','tn-point','tn-server','lang'];
+  const allowed=['sport','undo','sound','voice','toggle','score','nudge','hb-timeout','hb-next-half','hb-reset-half','tn-point','tn-server','vb-point','vb-server','vb-timeout','lang'];
   if(!allowed.includes(m.action))return;
   const d=m.data||{};
   if(m.action==='score'&&(!['fb','hb'].includes(d.sport)||![0,1].includes(d.team)||![-1,1].includes(d.delta)))return;
-  if(m.action==='sport'&&!['football','handball','tennis'].includes(d.sport))return;
+  if(m.action==='sport'&&!['football','handball','tennis','volleyball'].includes(d.sport))return;
   if(['tn-point','tn-server'].includes(m.action)&&![0,1].includes(d.p))return;
+  if(['vb-point','vb-server','vb-timeout'].includes(m.action)&&(![0,1].includes(d.p)||(m.action==='vb-point'&&![-1,1].includes(d.delta))))return;
   if(m.action==='nudge'&&![-1,1].includes(d.min))return;
   if(m.action==='hb-timeout'&&![0,1].includes(d.team))return;
   Promise.resolve(actions[m.action](d)).then(send).catch(()=>{});}
