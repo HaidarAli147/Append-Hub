@@ -29,6 +29,7 @@ else if(action==='count'){const n=Number(opts.n);while(data.players.length<n)dat
 else if(action==='reset'){data.players.forEach(p=>p.score=0);data.last=null;data.log=[]}
 else if(action==='clear')data.last=null;
 persist();render();
+if(action==='award'&&typeof commentName==='function')commentName(p.name);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-thirty]');if(!b)return;e.stopPropagation();perform(b.dataset.thirty,{...b.dataset,n:document.getElementById('thirty-count')?.value})});
 document.addEventListener('change',e=>{if(e.target.dataset.thirtyName)perform('name',{id:e.target.dataset.thirtyName,name:e.target.value})});

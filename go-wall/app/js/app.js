@@ -298,6 +298,8 @@ async function sayCustomName(name, gen) {
   speechSynthesis.speak(u);
  });
 }
+/* Clips that may not be recorded yet: the browser's own Arabic voice says the exact text until the file exists. */
+const FALLBACK_TEXT = { ar: { goal_scorer: 'جَوَاوُوُلْ، هَدَفْ سِجِلَهُ' }, en: { goal_scorer: 'Goaaal! Goal scored by' } };
 async function playSequence(ids, gen) {
  const ctx=voiceCtx();
  activeSources=[];
@@ -309,7 +311,11 @@ async function playSequence(ids, gen) {
   }
   const c=await clip(id);
   if(gen!==speechGen)return;
-  if(!c)continue;
+  if(!c){
+   const text=FALLBACK_TEXT[state.lang]?.[id];
+   if(text)await sayCustomName(text,gen);
+   continue;
+  }
   await new Promise(resolve=>{
    const src=ctx.createBufferSource();src.buffer=c.buf;src.connect(vgain);
    activeSources.push(src);src.onended=resolve;
@@ -329,6 +335,10 @@ function speak(ids, urgent = false) {
 function stopSpeech() { speechGen++; pending = null; speaking = false; cutSpeech(); }
 const NUM = n => 'n' + Math.max(0, Math.min(120, n | 0));
 const TEAM = (i,sp) => sp && state[sp]?.teams?.[i]?.name ? 'name:' + state[sp].teams[i].name : 't' + (i + 1);
+const scorerName = (sp, i) => (sp === 'vb' ? state.vb.names[i] : state[sp].teams[i].name) || '';
+/* "Goaaal, goal scored by …" for every sport; the scorer slot holds the scoring team's name. */
+const commentName = name => speak(['goal_scorer', ...(name ? ['name:' + name] : [])], true);
+function commentScore(sp, team, who) { commentName(who || scorerName(sp, team)); }
 const scoreSeq = sp => { const [a, b] = state[sp].teams; return [TEAM(0,sp), NUM(a.score), TEAM(1,sp), NUM(b.score)]; };
 // Warm the cache after the first tap (browsers block audio until then anyway).
 const PRELOAD = ['goal_1', 'goal_2', 'goal_3', 'goal_4', 'goal_for', 'score_is', 't1', 't2', 'vs', 'in_min', 'kick_off', 'yellow', 'red',
@@ -541,6 +551,7 @@ function announceGoal(sp, team, who) {
   else if (me < them) ctx = 'pulls_back';
   else if (me - them >= 2) ctx = 'extends';
   if (late && ctx !== 'first_goal') ctx = 'late_goal';
+  if (state.lang === 'ar') return commentScore(sp, team, who);
   speak([pickOne(['goal_1', 'goal_2', 'goal_3', 'goal_4']), 'goal_for', TEAM(team,sp),
     ...(sp === 'fb' ? ['in_min', NUM(minute)] : []),
     'score_is', ...scoreSeq(sp),
@@ -745,6 +756,7 @@ function bkScore(i, pts) {
   if (pts < 0 && T.score === 0) return;
   mutate(() => { T.score = Math.max(0, T.score + pts); });
   sound(pts >= 2 ? 'goal' : 'beep');
+  if (pts > 0) commentScore('bk', i);
 }
 function bkTimeout(i) {
   const T = state.bk.teams[i];
@@ -802,6 +814,7 @@ function vbPoint(p, delta = 1) {
     if (vbIsDecider(v) && v.pts[p] === 8 && v.pts[o] < 8) toast(L('تبديل الجهات!'));
   }
   commit();
+  commentScore('vb', p);
 }
 
 function vbFinishSet(p) {
