@@ -52,6 +52,9 @@ const EN = {
   'وضع العرض — اضغط T أو ✕ للخروج (الاختصارات تعمل)': 'Display mode — press T or ✕ to exit (shortcuts still work)',
   'المعلق يعمل': 'Commentator on', 'المعلق متوقف': 'Commentator off',
   'سيتم مسح نتيجة المباراة الحالية.': 'The current match score will be cleared.', 'ابدأ': 'Start',
+  'كرة السلة': 'Basketball', 'الربع': 'Quarter', 'وقت إضافي': 'Overtime', 'مدة الربع': 'Quarter length',
+  'الربع التالي': 'Next quarter', 'إعادة الربع': 'Reset quarter', 'بونص': 'Bonus', 'الاستحواذ': 'Possession',
+  'انتهى الربع': 'Quarter over', 'ثلاثية للفريق الأول / الثاني (كرة السلة)': '3-pointer for the first / second team (basketball)',
   'الكرة الطائرة': 'Volleyball', 'يفوز بالمجموعة': 'wins the set', 'إلى': 'to', 'المجموعة الحاسمة': 'Deciding set',
   'تبديل الجهات!': 'Switch sides!', 'نقطة': 'Point', 'نقطة للفريق': 'Point for',
   'اضغط «إرسال» لتغيير المُرسِل · المُرسِل هو من يفوز بالنقطة · المجموعة إلى 25 والحاسمة إلى 15 بفارق نقطتين · تبديل الجهات بعد كل مجموعة':
@@ -90,6 +93,7 @@ function fbPeriods(f) {
 const HB_HALF = 30 * 60000;
 const HB_PENALTY = 2 * 60000;
 const HB_TIMEOUTS = 3;
+const BK_OT = 5 * 60000;
 const VB_SET_POINTS = 25;
 const VB_DECIDER_POINTS = 15;
 const VB_TIMEOUTS = 2;
@@ -120,6 +124,16 @@ function defaults() {
     hb: { teams: [newTeam('فريق اليد أ', '#ff6a00'), newTeam('فريق اليد ب', '#00c2ff')], half: 1, remaining: HB_HALF, pens: [[], []] },
     tn: newTennis(),
     vb: newVolley(),
+    bk: newBasketball(),
+  };
+}
+
+function newBasketball(prev) {
+  const mk = (n, c) => ({ name: n, color: c, score: 0, fouls: 0, timeouts: 2 });
+  const min = prev ? prev.quarterMin : 10;
+  return {
+    teams: prev ? prev.teams.map(t => mk(t.name, t.color)) : [mk('الفريق الأول', '#ff6a00'), mk('الفريق الثاني', '#00c2ff')],
+    period: 1, quarterMin: min, remaining: min * 60000, possession: null,
   };
 }
 
@@ -149,7 +163,7 @@ function newTennis(prev) {
 }
 
 let state = load();
-const run = { fb: false, hb: false };   // clocks are runtime-only: never resume on reload
+const run = { fb: false, hb: false, bk: false };   // clocks are runtime-only: never resume on reload
 let undoStack = [];
 
 function load() {
@@ -158,7 +172,9 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY));
     if (!saved || typeof saved !== 'object') return base;
     for (const k of ['sport', 'sound', 'voice', 'lang']) if (k in saved) base[k] = saved[k];
-    for (const k of ['fb', 'hb', 'tn', 'vb']) if (saved[k]) base[k] = { ...base[k], ...saved[k] };
+    for (const k of ['fb', 'hb', 'tn', 'vb', 'bk']) if (saved[k]) base[k] = { ...base[k], ...saved[k] };
+    if (![5, 8, 10, 12].includes(base.bk.quarterMin)) base.bk.quarterMin = 10;
+    if (!Number.isFinite(base.bk.remaining) || base.bk.remaining < 0) base.bk.remaining = base.bk.quarterMin * 60000;
     if (!Number.isInteger(base.fb.halfMinutes) || base.fb.halfMinutes < 1 || base.fb.halfMinutes > 180) base.fb.halfMinutes = FB_DEFAULT_HALF;
   } catch { /* corrupted or unavailable storage: start fresh */ }
   return base;
@@ -175,7 +191,7 @@ function saveNow() {
 
 /* Undo covers scoring/stat changes, never the clocks. */
 function pushUndo() {
-  undoStack.push(JSON.stringify({ fb: state.fb, hb: state.hb, tn: state.tn, vb: state.vb }));
+  undoStack.push(JSON.stringify({ fb: state.fb, hb: state.hb, tn: state.tn, vb: state.vb, bk: state.bk }));
   if (undoStack.length > UNDO_LIMIT) undoStack.shift();
 }
 function undo() {
@@ -188,6 +204,7 @@ function undo() {
   state.hb = { ...s.hb, remaining, half };
   state.tn = s.tn;
   state.vb = s.vb || state.vb;
+  if (s.bk) { const { remaining: bkRem, period: bkPer, quarterMin: bkMin } = state.bk; state.bk = { ...s.bk, remaining: bkRem, period: bkPer, quarterMin: bkMin }; }
   sound('beep');
   toast(L('تم التراجع'));
   commit();
@@ -361,6 +378,7 @@ function showHelp() {
     ${row('<kbd>Space</kbd>', 'تشغيل / إيقاف الساعة')}
     ${row('<kbd>1</kbd> <kbd>2</kbd>', 'هدف / نقطة للفريق (اللاعب) الأول أو الثاني')}
     ${row('<kbd>Shift</kbd>+<kbd>1</kbd>/<kbd>2</kbd>', 'إنقاص هدف (كرة القدم واليد)')}
+    ${row('<kbd>3</kbd> <kbd>4</kbd>', 'ثلاثية للفريق الأول / الثاني (كرة السلة)')}
     ${row('<kbd>Z</kbd>', 'تراجع عن آخر إجراء')}
     ${row('<kbd>T</kbd>', 'وضع العرض على الشاشة الكبيرة')}
     ${row('<kbd>F</kbd>', 'ملء الشاشة')}
@@ -397,6 +415,20 @@ function tick() {
       speak(['regular_end'], true);
     }
     updateFbClock();
+  }
+
+  if (run.bk) {
+    const b = state.bk;
+    b.remaining -= dt;
+    if (b.remaining <= 0) {
+      b.remaining = 0;
+      run.bk = false;
+      sound('buzzer');
+      toast(L('انتهى الربع'));
+      commit();
+      return;
+    }
+    updateBkClock();
   }
 
   if (run.hb) {
@@ -446,6 +478,13 @@ function fbLabel() {
    Football / Handball actions
    ================================================================ */
 function toggleClock() {
+  if (state.sport === 'basketball') {
+    if (!run.bk && state.bk.remaining <= 0) return toast(L('انتهى الربع'));
+    run.bk = !run.bk;
+    lastTick = performance.now();
+    sound(run.bk ? 'whistle' : 'beep');
+    return render();
+  }
   const sp = state.sport === 'football' ? 'fb' : state.sport === 'handball' ? 'hb' : null;
   if (!sp) return;
   if (sp === 'hb' && !run.hb && state.hb.remaining <= 0) return toast(L('انتهى الشوط — انتقل للشوط التالي أو أعد الوقت'));
@@ -458,7 +497,7 @@ function toggleClock() {
   } else speak(['paused']);
   render();
 }
-function pauseAll() { run.fb = run.hb = false; }
+function pauseAll() { run.fb = run.hb = run.bk = false; }
 
 function setScore(sp, team, delta) {
   const T = state[sp].teams[team];
@@ -573,6 +612,9 @@ async function editClock() {
   } else if (sp === 'handball') {
     const ms = await promptTime(L('تعديل الوقت المتبقي'), fmt(state.hb.remaining));
     if (ms != null) { setHbRemaining(Math.min(ms, HB_HALF)); commit(); }
+  } else if (sp === 'basketball') {
+    const ms = await promptTime(L('تعديل الوقت المتبقي'), fmt(state.bk.remaining));
+    if (ms != null) { state.bk.remaining = Math.min(ms, bkLen(state.bk)); commit(); }
   }
 }
 
@@ -693,6 +735,51 @@ function tnFinishSet(p, viaTiebreak) {
 }
 
 /* ================================================================
+   Basketball — countdown quarters, 1/2/3-point scoring, team fouls, bonus, timeouts
+   ================================================================ */
+const bkLen = (b, period = b.period) => period <= 4 ? b.quarterMin * 60000 : BK_OT;
+const bkPeriodName = b => b.period <= 4 ? `${L('الربع')} ${b.period}` : `${L('وقت إضافي')} ${b.period - 4}`;
+
+function bkScore(i, pts) {
+  const T = state.bk.teams[i];
+  if (pts < 0 && T.score === 0) return;
+  mutate(() => { T.score = Math.max(0, T.score + pts); });
+  sound(pts >= 2 ? 'goal' : 'beep');
+}
+function bkTimeout(i) {
+  const T = state.bk.teams[i];
+  if (T.timeouts <= 0) return toast(L('استُنفدت الأوقات المستقطعة'));
+  mutate(() => { T.timeouts--; });
+  run.bk = false;
+  sound('whistle');
+  render();
+}
+function bkNextPeriod() {
+  const b = state.bk;
+  run.bk = false;
+  b.period++;
+  b.remaining = bkLen(b);
+  b.teams.forEach(t => { t.fouls = 0; if (b.period === 3) t.timeouts = 3; else if (b.period >= 5) t.timeouts = 1; });
+  sound('beep');
+  commit();
+}
+function bkResetPeriod() {
+  run.bk = false;
+  state.bk.remaining = bkLen(state.bk);
+  sound('beep');
+  commit();
+}
+function bkPossession(i) { mutate(() => { state.bk.possession = state.bk.possession === i ? null : i; }); }
+function bkSetMinutes(m) {
+  const b = state.bk;
+  if (![5, 8, 10, 12].includes(m)) return;
+  const wasFull = b.remaining === bkLen(b);
+  b.quarterMin = m;
+  if (b.period <= 4) b.remaining = wasFull ? m * 60000 : Math.min(b.remaining, m * 60000);
+  commit();
+}
+
+/* ================================================================
    Volleyball — rally scoring: sets to 25 (decider to 15), win by two
    ================================================================ */
 const vbIsDecider = v => v.bestOf > 1 && v.history.length + 1 === v.bestOf;
@@ -747,7 +834,7 @@ function vbTimeout(i) {
    Reset
    ================================================================ */
 async function resetCurrent() {
-  const names = { football: 'كرة القدم', handball: 'كرة اليد', tennis: 'التنس', volleyball: 'الكرة الطائرة' };
+  const names = { football: 'كرة القدم', handball: 'كرة اليد', tennis: 'التنس', volleyball: 'الكرة الطائرة', basketball: 'كرة السلة' };
   const ok = await confirmBox(L('تصفير المباراة؟'), `${L('سيتم تصفير نتيجة وساعة')} ${L(names[state.sport])} ${L('(تبقى أسماء الفرق وألوانها).')}`, L('نعم، صفّر'));
   if (!ok) return;
   pauseAll();
@@ -756,6 +843,7 @@ async function resetCurrent() {
   else if (state.sport === 'handball') { d.hb.teams.forEach((t, i) => { t.name = state.hb.teams[i].name; t.color = state.hb.teams[i].color; }); state.hb = d.hb; }
   else if(state.sport==='thirty'){Thirty.perform('reset');}
   else if (state.sport === 'volleyball') state.vb = newVolley(state.vb);
+  else if (state.sport === 'basketball') state.bk = newBasketball(state.bk);
   else state.tn = newTennis(state.tn);
   undoStack = [];
   sound('beep');
@@ -769,19 +857,20 @@ const prevBump = {};
 
 function render() {
   const sp = state.sport;
-  for (const s of ['football', 'handball', 'tennis', 'volleyball', 'thirty']) {
+  for (const s of ['football', 'handball', 'tennis', 'volleyball', 'basketball', 'thirty']) {
     const tab = $(`#tab-${s}`);
     tab.setAttribute('aria-selected', String(s === sp));
     $(`#panel-${s}`).hidden = s !== sp;
   }
   $('#voice-btn').classList.toggle('off', !state.voice);
   $('#sound-btn').classList.toggle('off', !state.sound);
-  document.title = `${L('جو وول')} | ${L(state.sport === 'tennis' ? 'التنس' : state.sport === 'football' ? 'كرة القدم' : state.sport === 'thirty' ? 'ثلاثين' : state.sport === 'volleyball' ? 'الكرة الطائرة' : 'كرة اليد')}`;
+  document.title = `${L('جو وول')} | ${L(state.sport === 'tennis' ? 'التنس' : state.sport === 'football' ? 'كرة القدم' : state.sport === 'thirty' ? 'ثلاثين' : state.sport === 'volleyball' ? 'الكرة الطائرة' : state.sport === 'basketball' ? 'كرة السلة' : 'كرة اليد')}`;
 
   if (sp === 'football') $('#panel-football').innerHTML = footballHTML();
   else if (sp === 'handball') $('#panel-handball').innerHTML = handballHTML();
   else if(sp==='tennis') $('#panel-tennis').innerHTML = tennisHTML();
   else if (sp === 'volleyball') $('#panel-volleyball').innerHTML = volleyballHTML();
+  else if (sp === 'basketball') $('#panel-basketball').innerHTML = basketballHTML();
   else Thirty.render();
 
   $$('[data-bump]').forEach(el => {
@@ -789,7 +878,7 @@ function render() {
     if (k in prevBump && prevBump[k] !== v) { el.classList.add('bump'); }
     prevBump[k] = v;
   });
-  updateFbClock(); updateHbClock(); renderPenalties();
+  updateFbClock(); updateHbClock(); updateBkClock(); renderPenalties();
 }
 
 function nameField(sp, i, T) {
@@ -920,6 +1009,45 @@ function tennisHTML() {
     <p class="tn-caption">${L('اضغط «إرسال» لتغيير المُرسِل · التبديل يتم تلقائيًا بعد كل شوط · الشوط الفاصل عند 6-6 حتى 7 بفارق نقطتين')}</p>`;
 }
 
+function basketballHTML() {
+  const b = state.bk;
+  const card = i => {
+    const T = b.teams[i], bonus = b.teams[1 - i].fouls >= 5, poss = b.possession === i;
+    return `<article class="box team" data-side="${i}">
+      <div class="team-head">${nameField('bk', i, T)}<span class="pill">${L('وقت مستقطع:')} <b>${T.timeouts}</b></span>
+        ${bonus ? `<span class="chip">${L('بونص')}</span>` : ''}${poss ? `<span class="chip">${L('الاستحواذ')} ●</span>` : ''}</div>
+      <div class="score" data-bump="bk-${i}">${T.score}</div>
+      <div class="btn-row" style="grid-template-columns:repeat(4,1fr)">
+        ${[1, 2, 3].map(n => `<button class="btn ${n === 2 ? 'primary' : ''} big" dir="ltr" data-action="bk-score" data-team="${i}" data-pts="${n}">+${n}</button>`).join('')}
+        <button class="btn big" dir="ltr" data-action="bk-score" data-team="${i}" data-pts="-1">−1</button>
+      </div>
+      <div class="stats">${stat(L('أخطاء'), 'bk', i, 'fouls', T.fouls)}</div>
+      <div class="row-2">
+        <button class="btn" data-action="bk-timeout" data-team="${i}" ${T.timeouts ? '' : 'disabled'}>${L('وقت مستقطع')}</button>
+        <button class="btn ${poss ? 'primary' : ''}" data-action="bk-poss" data-team="${i}">${L('الاستحواذ')}</button>
+      </div>
+    </article>`;
+  };
+  return `
+    <div class="box statusbar" style="--sc:var(--accent)">
+      <div class="period"><span class="dot ${run.bk ? 'live' : ''}"></span>${L('كرة السلة')} · ${bkPeriodName(b)}</div>
+      <div class="clock-wrap" data-action="edit-clock" title="${L('اضغط لتعديل الوقت')}">
+        <span class="clock" id="bk-clock">10:00</span>
+        <div class="clock-sub"><span>${L('الوقت المتبقي')}</span></div>
+      </div>
+      <div class="clock-ctl">
+        <button class="btn ${run.bk ? 'pause' : 'go'}" data-action="toggle">${run.bk ? L('إيقاف') : L('بدء')}</button>
+        <button class="btn sm" data-action="bk-reset-period">${L('إعادة الربع')}</button>
+        <button class="btn sm" data-action="bk-next">${L('الربع التالي')}</button>
+        <label>${L('مدة الربع')}
+          <select class="sel" data-bkmin aria-label="${L('مدة الربع')}">
+            ${[5, 8, 10, 12].map(n => `<option value="${n}" ${n === b.quarterMin ? 'selected' : ''}>${n} ${L('د')}</option>`).join('')}
+          </select></label>
+      </div>
+    </div>
+    <div class="grid2">${card(0)}${card(1)}</div>`;
+}
+
 function volleyballHTML() {
   const v = state.vb, need = Math.ceil(v.bestOf / 2), decider = vbIsDecider(v);
   const card = i => {
@@ -972,6 +1100,10 @@ function updateFbClock() {
     $('#fb-extra').textContent = '';
   }
 }
+function updateBkClock() {
+  const el = $('#bk-clock');
+  if (el) el.textContent = fmt(Math.ceil(state.bk.remaining / 1000) * 1000);
+}
 function updateHbClock() {
   const el = $('#hb-clock');
   if (el) el.textContent = fmt(Math.ceil(state.hb.remaining / 1000) * 1000);
@@ -1022,7 +1154,7 @@ const actions = {
   sound: () => { state.sound = !state.sound; commit(); if (state.sound) sound('beep'); },
   lang: () => {
     state.lang = state.lang === 'en' ? 'ar' : 'en';
-    ['fb', 'hb'].forEach(k => state[k].teams.forEach(tm => { tm.name = swapName(tm.name); }));
+    ['fb', 'hb', 'bk'].forEach(k => state[k].teams.forEach(tm => { tm.name = swapName(tm.name); }));
     state.tn.names = state.tn.names.map(swapName);
     state.vb.names = state.vb.names.map(swapName);
     applyStaticLang(); stopSpeech(); commit();
@@ -1045,6 +1177,11 @@ const actions = {
   'hb-reset-half': hbResetHalf,
   'tn-point': d => tnPoint(+d.p),
   'tn-server': d => mutate(() => { state.tn.server = +d.p; if (state.tn.tiebreak && state.tn.tbCount === 0) state.tn.tbStart = +d.p; }),
+  'bk-score': d => bkScore(+d.team, +d.pts),
+  'bk-timeout': d => bkTimeout(+d.team),
+  'bk-poss': d => bkPossession(+d.team),
+  'bk-next': bkNextPeriod,
+  'bk-reset-period': bkResetPeriod,
   'vb-point': d => vbPoint(+d.p, +d.delta || 1),
   'vb-server': d => mutate(() => { state.vb.server = +d.p; }),
   'vb-timeout': d => vbTimeout(+d.p),
@@ -1084,6 +1221,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if ('period' in t.dataset) setPeriod(+t.value);
   else if ('bestof' in t.dataset) { state.tn.bestOf = +t.value; commit(); }
+  else if ('bkmin' in t.dataset) bkSetMinutes(+t.value);
   else if ('vbestof' in t.dataset) { state.vb.bestOf = +t.value; commit(); }
   else if ('noad' in t.dataset) { state.tn.noAd = t.checked; commit(); }
 });
@@ -1098,11 +1236,13 @@ document.addEventListener('keydown', e => {
   else if (code === 'KeyM') actions.sound();
   else if (code === 'KeyV') actions.voice();
   else if (e.key === '?' || e.key === '؟' || code === 'Slash') showHelp();
+  else if ((code === 'Digit3' || code === 'Digit4') && sp === 'basketball') bkScore(code === 'Digit3' ? 0 : 1, 3);
   else if (code === 'Digit1' || code === 'Digit2') {
     const i = code === 'Digit1' ? 0 : 1;
     if (sp === 'thirty') return;
     if (sp === 'tennis') tnPoint(i);
     else if (sp === 'volleyball') vbPoint(i, e.shiftKey ? -1 : 1);
+    else if (sp === 'basketball') bkScore(i, e.shiftKey ? -1 : 2);
     else setScore(sp === 'football' ? 'fb' : 'hb', i, e.shiftKey ? -1 : 1);
   }
 });
@@ -1119,6 +1259,14 @@ function applyStaticLang() {
   $$('[data-en]').forEach(el => {
     if (el.dataset.ar === undefined) el.dataset.ar = el.innerHTML;
     el.innerHTML = state.lang === 'en' ? el.dataset.en : el.dataset.ar;
+  });
+  $$('[data-en-alt]').forEach(el => {
+    if (el.dataset.arAlt === undefined) el.dataset.arAlt = el.getAttribute('alt') || '';
+    el.setAttribute('alt', state.lang === 'en' ? el.dataset.enAlt : el.dataset.arAlt);
+  });
+  $$('[data-en-label]').forEach(el => {
+    if (el.dataset.arLabel === undefined) el.dataset.arLabel = el.getAttribute('aria-label') || '';
+    el.setAttribute('aria-label', state.lang === 'en' ? el.dataset.enLabel : el.dataset.arLabel);
   });
   $$('[data-en-title]').forEach(el => {
     if (el.dataset.arTitle === undefined) el.dataset.arTitle = el.title;

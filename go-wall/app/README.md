@@ -1,7 +1,7 @@
 # جو وول · Go Wall
 
 لوحة نتائج احترافية متعددة الرياضات تعمل بالكامل داخل المتصفح — **بدون تثبيت وبدون إنترنت**.
-A pro multi-sport scoreboard for **football, handball, tennis and volleyball**. Pure HTML/CSS/JS, zero dependencies, installable as a PWA.
+A pro multi-sport scoreboard for **football, handball, tennis, volleyball and basketball**. Pure HTML/CSS/JS, zero dependencies, installable as a PWA.
 
 ## المزايا · Features
 

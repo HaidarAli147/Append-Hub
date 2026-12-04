@@ -11,9 +11,9 @@ $('pair').onclick=()=>{
   if(m.type==='disconnected'){status.textContent='Display disconnected';$('controls').hidden=true}
   if(m.type==='state'){latest=m.data?.state;const s=latest;if(!s)return;$('sport').value=s.sport;
    const sport=s.sport,team=sport==='football'?s.fb.teams:sport==='handball'?s.hb.teams:null;
-   const vb=sport==='volleyball',scores=team?team.map(x=>x.score):vb?s.vb.pts:s.tn.pts;
+   const bkTeams=sport==='basketball'?s.bk.teams:null,vb=sport==='volleyball',scores=team?team.map(x=>x.score):bkTeams?bkTeams.map(x=>x.score):vb?s.vb.pts:s.tn.pts;
    $('score').textContent=scores.join(' : ');
-   $('names').textContent=team?team.map(x=>x.name).join(' · '):(vb?s.vb.names:s.tn.names).join(' · ');
+   $('names').textContent=team?team.map(x=>x.name).join(' · '):bkTeams?bkTeams.map(x=>x.name).join(' · '):(vb?s.vb.names:s.tn.names).join(' · ');
   }};
  ws.onclose=()=>{status.textContent='Disconnected';$('controls').hidden=true};
  ws.onerror=()=>status.textContent='Connection failed. Check LAN server and network.';
@@ -25,6 +25,7 @@ document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
  const team=Number(a.slice(-1)),delta=a.startsWith('plus')?1:-1;
  if(s==='tennis'){if(delta>0)send('tn-point',{p:team})}
  else if(s==='volleyball')send('vb-point',{p:team,delta});
+ else if(s==='basketball')send('bk-score',{team,pts:delta>0?2:-1});
  else send('score',{sport:s==='football'?'fb':'hb',team,delta});return}
  if(a==='next')return send('hb-next-half');
  if(a==='nudge-'||a==='nudge+')return send('nudge',{min:a==='nudge-'?-1:1});

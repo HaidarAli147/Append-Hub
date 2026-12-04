@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const box=document.createElement('section');
 box.id='gowall-remote';box.className='no-tv';
-box.innerHTML='<h2>📱 Goaaal · Two devices</h2><p>Open this same page on both devices, connected to the same Wi-Fi. Choose a role below.</p><div class="gw-actions"><button id="gw-display">🖥️ Display</button><button id="gw-control">📱 Controller</button><button id="gw-live-viewer">📺 Live Match Viewer</button></div><div id="gw-details" role="status"></div><div id="gw-controls" hidden><div id="gw-score">0 : 0</div><div id="gw-names"></div><div id="gw-standard-controls" class="gw-actions"><button data-gw="toggle">▶ / ⏸ Clock</button><button data-gw="undo">↶ Undo</button><button data-gw="one">+1 Team 1</button><button data-gw="two">+1 Team 2</button><button data-gw="minusone">−1 Team 1</button><button data-gw="minustwo">−1 Team 2</button><button data-gw="voice">🎙 Commentator ON/OFF</button><button data-gw="testvoice">🔈 Test commentator</button><button data-gw="sound">🔊 Sound</button></div><div class="gw-actions"><button data-gw="football">Football</button><button data-gw="handball">Handball</button><button data-gw="tennis">Tennis</button><button data-gw="volleyball">Volleyball</button><button data-gw="thirty">Thirty</button></div><div id="gw-thirty-controls"></div><div id="gw-full-controls"></div><div class="gw-actions"></div></div>';
+box.innerHTML='<h2>📱 Goaaal · Two devices</h2><p>Open this same page on both devices, connected to the same Wi-Fi. Choose a role below.</p><div class="gw-actions"><button id="gw-display">🖥️ Display</button><button id="gw-control">📱 Controller</button><button id="gw-live-viewer">📺 Live Match Viewer</button></div><div id="gw-details" role="status"></div><div id="gw-controls" hidden><div id="gw-score">0 : 0</div><div id="gw-names"></div><div id="gw-standard-controls" class="gw-actions"><button data-gw="toggle">▶ / ⏸ Clock</button><button data-gw="undo">↶ Undo</button><button data-gw="one">+1 Team 1</button><button data-gw="two">+1 Team 2</button><button data-gw="minusone">−1 Team 1</button><button data-gw="minustwo">−1 Team 2</button><button data-gw="voice">🎙 Commentator ON/OFF</button><button data-gw="testvoice">🔈 Test commentator</button><button data-gw="sound">🔊 Sound</button></div><div class="gw-actions"><button data-gw="football">Football</button><button data-gw="handball">Handball</button><button data-gw="tennis">Tennis</button><button data-gw="volleyball">Volleyball</button><button data-gw="basketball">Basketball</button><button data-gw="thirty">Thirty</button></div><div id="gw-thirty-controls"></div><div id="gw-full-controls"></div><div class="gw-actions"></div></div>';
 document.querySelector('.mast')?.after(box);
 const style=document.createElement('style');style.textContent='#gowall-remote{margin:16px var(--gutter);padding:20px;border:2px solid white}#gowall-remote h2{margin:0 0 8px}.gw-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.gw-actions button{padding:10px;background:#fff;color:#352246;border:0;font-weight:700}#gw-score{font-size:42px;font-weight:bold}#gw-details{overflow-wrap:anywhere}body.gw-controller .mast,body.gw-controller main,body.gw-controller .notes,body.gw-controller footer{display:none!important}body.gw-controller #gowall-remote{min-height:80vh}body.gw-controller #gw-controls:not([hidden]){display:block}';style.textContent+='.gw-remote-section{border:2px solid #fff;padding:12px;margin:12px 0}.gw-remote-section h3{margin:0 0 10px}.gw-remote-section label{display:inline-flex;gap:6px;align-items:center;margin:6px;flex-wrap:wrap}.gw-remote-section input,.gw-remote-section select{color:#222;background:white;padding:7px;max-width:180px}.gw-remote-section strong{display:block;margin:8px 0}.gw-stat{margin:8px 0}.gw-stat button{margin:3px}';style.textContent+='[hidden]{display:none!important}#gw-thirty-controls{display:grid;gap:12px;margin-top:14px}.gw-thirty-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gw-thirty-player{border:2px solid #fff;padding:12px}.gw-thirty-player strong{display:block;font-size:28px}.gw-thirty-player input,.gw-thirty-toolbar input{background:#fff;color:#2a1a3d;padding:9px;max-width:180px}.gw-thirty-player button:disabled{opacity:.35}';document.head.append(style);
 let peer=null,connection=null,role=null,connected=false;
@@ -48,6 +48,10 @@ function renderFullRemote(){
    }
    return h+'</section>';
   }).join('');
+ }else if(sp==='basketball'){
+  const b=s.bk,ms=Math.max(0,b.remaining),mm=Math.floor(ms/60000),ss=Math.floor(ms%60000/1000),per=b.period<=4?'Quarter '+b.period:'Overtime '+(b.period-4);
+  html+='<section class="gw-remote-section"><h3>Clock & quarters</h3><strong>'+per+'</strong><div class="gw-actions">'+remoteButton(s.run.bk?'⏸ Pause':'▶ Start','toggle')+remoteButton('Reset quarter','bk-reset-period')+remoteButton('Next quarter','bk-next')+'<label>Quarter length <select data-remote-select="bkmin">'+[5,8,10,12].map(n=>'<option value="'+n+'" '+(b.quarterMin===n?'selected':'')+'>'+n+' min</option>').join('')+'</select></label>'+'<label>Clock (mm:ss) <input data-remote-clock type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" value="'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0')+'"></label>'+remoteButton('Set clock','set-clock')+'</div></section>';
+  html+=b.teams.map((t,i)=>'<section class="gw-remote-section"><h3>Team '+(i+1)+'</h3>'+field('Name',t.name,'data-remote-name="bk" data-team="'+i+'"')+field('Color',t.color,'type="color" data-remote-color="bk" data-team="'+i+'"')+'<strong>'+escGw(t.name)+' · '+t.score+'</strong><div class="gw-actions">'+[1,2,3,-1].map(n=>remoteButton('Points '+(n>0?'+':'−')+Math.abs(n),'bk-score','data-team="'+i+'" data-pts="'+n+'"')).join('')+'</div><div class="gw-stat">Fouls ('+t.fouls+') '+remoteButton('−1','stat','data-sport="bk" data-team="'+i+'" data-key="fouls" data-delta="-1"')+remoteButton('+1','stat','data-sport="bk" data-team="'+i+'" data-key="fouls" data-delta="1"')+'</div><div class="gw-actions">'+remoteButton('Timeout ('+t.timeouts+' left)','bk-timeout','data-team="'+i+'" '+(t.timeouts<=0?'disabled':''))+remoteButton(b.possession===i?'Possession ●':'Possession','bk-poss','data-team="'+i+'"')+'</div></section>').join('');
  }else if(sp==='volleyball'){
   const v=s.vb;
   html+='<section class="gw-remote-section"><h3>Volleyball options</h3><label>Best of <select data-remote-select="bestof">'+[1,3,5].map(n=>'<option value="'+n+'" '+(v.bestOf===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label><strong>Sets '+v.sets.join(' - ')+'</strong><div class="gw-actions">'+remoteButton('New volleyball match','vb-new')+'</div></section>';
@@ -72,7 +76,7 @@ function initPeer(id,cb){
  peer.on('error',err=>{message('Pairing error: '+err.type+'. Refresh both devices and retry.');console.error('Goaaal pairing',err)});
  peer.on('disconnected',()=>{message('Signaling interrupted. Reconnecting…');if(!peer.destroyed)peer.reconnect()});
 }
-function snapshot(){return {sport:state.sport,fb:state.fb,hb:state.hb,tn:state.tn,vb:state.vb,thirty:Thirty.snapshot(),lang:state.lang,run:{...run}}}
+function snapshot(){return {sport:state.sport,fb:state.fb,hb:state.hb,tn:state.tn,vb:state.vb,bk:state.bk,thirty:Thirty.snapshot(),lang:state.lang,run:{...run}}}
 function sync(){if(role==='display'&&connected&&connection?.open)connection.send({type:'state',data:snapshot()})}
 function command(action,data={}){
  if(role==='controller'&&connection?.open)connection.send({type:'command',action,data});
@@ -87,8 +91,8 @@ function handle(c){
   if(!m||typeof m!=='object')return;
   if(role==='display'&&['var-replay','var-stop'].includes(m.type)){document.dispatchEvent(new CustomEvent('gowall-var-message',{detail:m}));return}
   if(role==='controller'&&m.type==='state'){
-   const s=m.data;if(!s||!['football','handball','tennis','volleyball','thirty'].includes(s.sport))return;
-   const names=s.sport==='football'?s.fb?.teams:s.sport==='handball'?s.hb?.teams:null;
+   const s=m.data;if(!s||!['football','handball','tennis','volleyball','basketball','thirty'].includes(s.sport))return;
+   const names=s.sport==='football'?s.fb?.teams:s.sport==='handball'?s.hb?.teams:s.sport==='basketball'?s.bk?.teams:null;
    $('gw-score').textContent=s.sport==='thirty'?(s.thirty?.players||[]).map(p=>p.score).join(' · '):names?names.map(t=>t.score).join(' : '):(s.sport==='volleyball'?s.vb?.pts:s.tn?.pts||[0,0]).join(' : ');
    $('gw-names').textContent=s.sport==='thirty'?(s.thirty?.players||[]).map(p=>p.name).join(' · '):names?names.map(t=>t.name).join(' · '):(s.sport==='volleyball'?s.vb?.names:s.tn?.names||[]).join(' · ');
    thirtySnapshot=s.thirty;fullSnapshot=s;
@@ -100,14 +104,15 @@ function handle(c){
    if(m.action==='testvoice'){try{voiceCtx().resume().then(()=>speak(['voice_on'],true)).catch(()=>{});}catch{}return;}
    const a=m.action,d=m.data||{};
    if(a==='thirty'){if(state.sport!=='thirty')return;if(['touch','award','undo','clear','count','name','reset'].includes(d.action))Thirty.perform(d.action,d);sync();return;}
-   if(a==='sport'){if(['football','handball','tennis','volleyball','thirty'].includes(d.sport))actions.sport(d);sync();return}
-   const key=state.sport==='football'?'fb':state.sport==='handball'?'hb':null;
+   if(a==='sport'){if(['football','handball','tennis','volleyball','basketball','thirty'].includes(d.sport))actions.sport(d);sync();return}
+   const key=state.sport==='football'?'fb':state.sport==='handball'?'hb':state.sport==='basketball'?'bk':null;
    if(a==='set-clock'){
     if(!key||!Number.isInteger(d.ms)||d.ms<0||d.ms>36000000)return;
-    if(key==='fb'){state.fb.elapsed=d.ms;fbNotified.period=-1;}else setHbRemaining(Math.min(d.ms,HB_HALF));
+    if(key==='fb'){state.fb.elapsed=d.ms;fbNotified.period=-1;}else if(key==='bk')state.bk.remaining=Math.min(d.ms,bkLen(state.bk));else setHbRemaining(Math.min(d.ms,HB_HALF));
     commit();sync();return;
    }
    if(a==='period'){if(key!=='fb'||!Number.isInteger(d.period)||d.period<0||d.period>=FB_PERIODS.length)return;setPeriod(d.period);sync();return}
+   if(a==='bkmin'){if(state.sport!=='basketball'||![5,8,10,12].includes(d.value))return;bkSetMinutes(d.value);sync();return}
    if(a==='bestof'){if(!['tennis','volleyball'].includes(state.sport)||![1,3,5].includes(d.value))return;(state.sport==='tennis'?state.tn:state.vb).bestOf=d.value;commit();sync();return}
    if(a==='noad'){if(state.sport!=='tennis'||typeof d.value!=='boolean')return;state.tn.noAd=d.value;commit();sync();return}
    if(a==='edit-name'||a==='edit-color'){
@@ -126,7 +131,8 @@ function handle(c){
     else if(a==='vb-new'&&state.sport==='volleyball'){state.vb=newVolley(state.vb);undoStack=[];commit();}
     else if(a==='reset'){
      pauseAll();const defaultsState=defaults();
-     if(key){defaultsState[key].teams.forEach((t,i)=>{t.name=state[key].teams[i].name;t.color=state[key].teams[i].color});state[key]=defaultsState[key];}
+     if(key==='bk')state.bk=newBasketball(state.bk);
+     else if(key){defaultsState[key].teams.forEach((t,i)=>{t.name=state[key].teams[i].name;t.color=state[key].teams[i].color});state[key]=defaultsState[key];}
      else if(state.sport==='tennis')state.tn=newTennis(state.tn);
      else if(state.sport==='volleyball')state.vb=newVolley(state.vb);
      else return;
@@ -134,14 +140,15 @@ function handle(c){
     }
     sync();return;
    }
-   const allowed=['toggle','undo','voice','sound','lang','score','stat','nudge','hb-timeout','hb-penalty','hb-pen-del','hb-next-half','hb-reset-half','tn-point','tn-server','vb-point','vb-server','vb-timeout'];
+   const allowed=['toggle','undo','voice','sound','lang','score','stat','nudge','hb-timeout','hb-penalty','hb-pen-del','hb-next-half','hb-reset-half','tn-point','tn-server','vb-point','vb-server','vb-timeout','bk-score','bk-timeout','bk-poss','bk-next','bk-reset-period'];
    if(!allowed.includes(a))return;
-   if(a==='score'&&!(d.sport===key&&[0,1].includes(d.team)&&[-1,1].includes(d.delta)))return;
-   if(a==='stat'&&!(key==='fb'&&d.sport==='fb'&&[0,1].includes(d.team)&&['fouls','yellow','red'].includes(d.key)&&[-1,1].includes(d.delta)))return;
+   if(a==='score'&&!(key!=='bk'&&d.sport===key&&[0,1].includes(d.team)&&[-1,1].includes(d.delta)))return;
+   if(a==='stat'&&!([0,1].includes(d.team)&&[-1,1].includes(d.delta)&&((key==='fb'&&d.sport==='fb'&&['fouls','yellow','red'].includes(d.key))||(key==='bk'&&d.sport==='bk'&&d.key==='fouls'))))return;
    if(a==='nudge'&&!(key==='fb'&&[-1,1].includes(d.min)))return;
    if(a.startsWith('hb-')&&!(key==='hb'&&(!('team' in d)||[0,1].includes(d.team))))return;
    if(a==='hb-pen-del'&&!(Number.isInteger(d.idx)&&d.idx>=0&&d.idx<(state.hb.pens[d.team]?.length||0)))return;
    if(a.startsWith('tn-')&&!(state.sport==='tennis'&&[0,1].includes(d.p)))return;
+   if(a.startsWith('bk-')&&!(state.sport==='basketball'&&(a==='bk-next'||a==='bk-reset-period'||[0,1].includes(d.team))&&(a!=='bk-score'||[-1,1,2,3].includes(d.pts))))return;
    if(a.startsWith('vb-')&&!(state.sport==='volleyball'&&[0,1].includes(d.p)&&(a!=='vb-point'||[-1,1].includes(d.delta))))return;
    if(a==='toggle'&&!key)return;
    if(a==='undo'&&state.sport==='thirty')return;
@@ -199,16 +206,17 @@ box.addEventListener('change',e=>{const t=e.target;
 if(t.dataset.gwThirtyName&&connected)command('thirty',{action:'name',id:t.dataset.gwThirtyName,name:t.value});
 });
 box.addEventListener('click',e=>{
- const r=e.target.closest('[data-remote-action]');if(r){if(!connected)return message('Connect to the display first.');const a=r.dataset.remoteAction;if(['reset','tn-new'].includes(a)&&!confirm('Start a new match?'))return;if(a==='set-clock'){const raw=box.querySelector('[data-remote-clock]')?.value||'';if(!/^\d{1,3}:[0-5]\d$/.test(raw))return message('Use mm:ss for the clock');const [m,sec]=raw.split(':').map(Number);command(a,{ms:(m*60+sec)*1000});return}command(a,{...Object.fromEntries(Object.entries(r.dataset).filter(([k])=>k!=='remoteAction').map(([k,v])=>[k,['team','delta','min','p','idx'].includes(k)?Number(v):v])),confirmed:true});return}
+ const r=e.target.closest('[data-remote-action]');if(r){if(!connected)return message('Connect to the display first.');const a=r.dataset.remoteAction;if(['reset','tn-new'].includes(a)&&!confirm('Start a new match?'))return;if(a==='set-clock'){const raw=box.querySelector('[data-remote-clock]')?.value||'';if(!/^\d{1,3}:[0-5]\d$/.test(raw))return message('Use mm:ss for the clock');const [m,sec]=raw.split(':').map(Number);command(a,{ms:(m*60+sec)*1000});return}command(a,{...Object.fromEntries(Object.entries(r.dataset).filter(([k])=>k!=='remoteAction').map(([k,v])=>[k,['team','delta','min','p','idx','pts'].includes(k)?Number(v):v])),confirmed:true});return}
  const th=e.target.closest('[data-gw-thirty]');if(th){if(!connected)return message('Connect to the display first.');const action=th.dataset.gwThirty;if(action==='reset'&&!confirm('Start a new Thirty game?'))return;command('thirty',{action,id:th.dataset.id,kind:th.dataset.kind,n:$('gw-thirty-count')?.value,confirmed:action==='reset'});return}
  const a=e.target.closest('[data-gw]')?.dataset.gw;if(!a)return;if(!connected){message('Not paired yet. Enter the display code and wait for “Paired!”');return}
  if(a==='testvoice'){command('testvoice');return}
- if(['football','handball','tennis','volleyball','thirty'].includes(a)){command('sport',{sport:a});return}
+ if(['football','handball','tennis','volleyball','basketball','thirty'].includes(a)){command('sport',{sport:a});return}
  if(['one','two','minusone','minustwo'].includes(a)){
   const team=a.endsWith('two')?1:0,delta=a.startsWith('minus')?-1:1;
   const sp=box.dataset.sport||'football';
   if(sp==='tennis'){if(delta>0)command('tn-point',{p:team})}
   else if(sp==='volleyball')command('vb-point',{p:team,delta});
+  else if(sp==='basketball')command('bk-score',{team,pts:delta>0?2:-1});
   else command('score',{sport:sp==='football'?'fb':'hb',team,delta});return;
  }
  command(a);
