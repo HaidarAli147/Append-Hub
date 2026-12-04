@@ -288,7 +288,8 @@ async function sayCustomName(name, gen) {
  if (!('speechSynthesis' in window) || !name) return;
  await new Promise(resolve => {
   const u=new SpeechSynthesisUtterance(name);
-  u.lang=/[\u0600-\u06ff]/.test(name)?'ar-SA':state.lang==='ar'?'ar-SA':'en-US';
+  /* A name is read in the language it is written in: Arabic letters -> Arabic, Latin letters -> English. */
+  u.lang=/[\u0600-\u06ff]/.test(name)?'ar-SA':/[A-Za-z]/.test(name)?'en-US':state.lang==='ar'?'ar-SA':'en-US';
   u.rate=0.95;u.volume=1;
   const voices=speechSynthesis.getVoices();
   const chosen=voices.find(v=>v.lang.toLowerCase().startsWith(u.lang.slice(0,2).toLowerCase()));
